@@ -1,5 +1,18 @@
 import { Agent } from "@mastra/core/agent";
-import { openai } from "@ai-sdk/openai";
+import { createCerebras } from "@ai-sdk/cerebras";
+import { z } from "zod";
+import { createLogger } from "../lib/logger";
+
+const log = createLogger("llm");
+
+const cerebras = createCerebras({
+	apiKey: process.env.CEREBRAS_API_KEY,
+});
+
+const EvaluationResultSchema = z.object({
+	result: z.boolean(),
+	reason: z.string(),
+});
 
 const documentationEvaluator = new Agent({
 	name: "Documentation Evaluator",
@@ -16,10 +29,8 @@ A NOT HELPFUL note:
 - Is too vague or generic (e.g., "ok", "done", "good")
 - Contains only a single word or very short phrase
 - Lacks any meaningful information
-- Is unprofessional
-
-Respond with ONLY "true" if the note is helpful, or "false" if not helpful.`,
-	model: openai("gpt-4o-mini"),
+- Is unprofessional`,
+	model: cerebras("llama3.1-8b"),
 });
 
 export type LLMEvaluator = (
@@ -37,18 +48,26 @@ export const createLLMEvaluator = (): LLMEvaluator => {
 		const userPrompt =
 			prompt ?? "Is this clock-in note helpful, specific, and professional?";
 
-		try {
-			const response = await documentationEvaluator.generate([
-				{
-					role: "user",
-					content: `${userPrompt}\n\nNote to evaluate: "${content}"`,
-				},
-			]);
+		log.debug({ contentLength: content.length, prompt: userPrompt }, "LLM evaluation started");
 
-			const answer = response.text.toLowerCase().trim();
-			return answer === "true" || answer.includes("true");
+		try {
+			const response = await documentationEvaluator.generate(
+				[
+					{
+						role: "user",
+						content: `${userPrompt}\n\nNote to evaluate: "${content}"`,
+					},
+				],
+				{
+					output: EvaluationResultSchema,
+				},
+			);
+
+			const { result, reason } = response.object;
+			log.debug({ result, reason }, "LLM evaluation complete");
+			return result;
 		} catch (error) {
-			console.error("LLM evaluation error:", error);
+			log.error({ error: error instanceof Error ? error.message : "Unknown" }, "LLM evaluation failed");
 			return false;
 		}
 	};

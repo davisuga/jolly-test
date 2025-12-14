@@ -2,6 +2,9 @@ import { db } from "../db/client";
 import { createInterpreter } from "../dsl/interpreter";
 import type { Condition } from "../dsl/types";
 import { llmEvaluator } from "./mastra";
+import { createLogger } from "../lib/logger";
+
+const log = createLogger("engine");
 
 type LLMEvaluator = (
 	content: string,
@@ -17,12 +20,15 @@ export const createRewardEngine = (options: EngineOptions = {}) => {
 	const interpreter = createInterpreter({ llm: options.llm ?? llmEvaluator });
 
 	const processEvent = async (eventId: string) => {
+		log.debug({ eventId }, "Processing event");
+
 		const event = await db.event.findUnique({
 			where: { id: eventId },
 			include: { employee: true },
 		});
 
 		if (!event) {
+			log.warn({ eventId }, "Event not found");
 			throw new Error(`Event not found: ${eventId}`);
 		}
 
@@ -30,17 +36,20 @@ export const createRewardEngine = (options: EngineOptions = {}) => {
 			where: { eventType: event.type, active: true },
 		});
 
+		log.debug({ eventId, eventType: event.type, ruleCount: rules.length }, "Found matching rules");
+
 		const grants: { ruleId: string; ruleName: string; points: number }[] = [];
 
 		for (const rule of rules) {
-			// Check if grant already exists (idempotency)
 			const existingGrant = await db.rewardGrant.findUnique({
 				where: { eventId_ruleId: { eventId: event.id, ruleId: rule.id } },
 			});
 
-			if (existingGrant) continue;
+			if (existingGrant) {
+				log.debug({ eventId, ruleId: rule.id }, "Grant already exists, skipping");
+				continue;
+			}
 
-			// Evaluate condition
 			const data = {
 				...event,
 				...(event.metadata as Record<string, unknown>),
@@ -49,8 +58,9 @@ export const createRewardEngine = (options: EngineOptions = {}) => {
 			const condition = rule.condition as Condition;
 			const matches = await interpreter.evaluate(condition, data);
 
+			log.debug({ eventId, ruleId: rule.id, ruleName: rule.name, matches }, "Rule evaluated");
+
 			if (matches) {
-				// Award points in a transaction
 				await db.$transaction([
 					db.rewardGrant.create({
 						data: {
@@ -71,6 +81,8 @@ export const createRewardEngine = (options: EngineOptions = {}) => {
 					ruleName: rule.name,
 					points: rule.points,
 				});
+
+				log.info({ eventId, ruleId: rule.id, points: rule.points }, "Reward granted");
 			}
 		}
 

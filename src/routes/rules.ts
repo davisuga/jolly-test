@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { db } from "../db/client";
 import { createInterpreter } from "../dsl/interpreter";
+import { llmEvaluator } from "../services/mastra";
+import { createLogger } from "../lib/logger";
+
+const log = createLogger("rules");
 
 const CreateRuleSchema = z.object({
 	name: z.string().min(1),
@@ -99,16 +103,21 @@ export const rulesRoutes = {
 		const parsed = TestSchema.safeParse(body);
 
 		if (!parsed.success) {
+			log.warn({ errors: parsed.error.format() }, "Invalid test request");
 			return Response.json({ error: parsed.error.format() }, { status: 400 });
 		}
 
-		const interpreter = createInterpreter();
+		const interpreter = createInterpreter({ llm: llmEvaluator });
+
+		log.debug({ conditionType: parsed.data.condition.type }, "Testing rule");
 
 		try {
 			const result = await interpreter.evaluate(
 				parsed.data.condition as Parameters<typeof interpreter.evaluate>[0],
 				parsed.data.event,
 			);
+
+			log.debug({ result }, "Rule test complete");
 
 			return Response.json({
 				success: true,
@@ -117,10 +126,13 @@ export const rulesRoutes = {
 				event: parsed.data.event,
 			});
 		} catch (error) {
+			const errorMsg = error instanceof Error ? error.message : "Unknown error";
+			log.error({ error: errorMsg }, "Rule test failed");
+
 			return Response.json(
 				{
 					success: false,
-					error: error instanceof Error ? error.message : "Unknown error",
+					error: errorMsg,
 					condition: parsed.data.condition,
 					event: parsed.data.event,
 				},

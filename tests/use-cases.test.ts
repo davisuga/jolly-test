@@ -87,7 +87,7 @@ describe("Assessment Use Cases", () => {
 		);
 
 		test("awards points when documentation is helpful (LLM score >= 0.7)", async () => {
-			const mockLlm = async () => true; // Mock: always returns helpful
+			const mockLlm = async () => Promise.resolve(true); // Mock: always returns helpful
 			const interpreterWithLlm = createInterpreter({ llm: mockLlm });
 
 			const visit = {
@@ -100,7 +100,7 @@ describe("Assessment Use Cases", () => {
 		});
 
 		test("does not award points when documentation is not helpful (LLM score < 0.7)", async () => {
-			const mockLlm = async () => false; // Mock: returns not helpful
+			const mockLlm = async () => Promise.resolve(false); // Mock: returns not helpful
 			const interpreterWithLlm = createInterpreter({ llm: mockLlm });
 
 			const visit = {
@@ -112,7 +112,7 @@ describe("Assessment Use Cases", () => {
 		});
 
 		test("does not award points when documentation is null", async () => {
-			const mockLlm = async () => true;
+			const mockLlm = async () => Promise.resolve(true);
 			const interpreterWithLlm = createInterpreter({ llm: mockLlm });
 
 			const visit = {
