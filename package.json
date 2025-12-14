@@ -12,7 +12,10 @@
 		"typescript": "^5"
 	},
 	"dependencies": {
+		"@ai-sdk/openai": "^2.0.86",
+		"@mastra/core": "^0.24.8",
 		"@prisma/adapter-libsql": "^7.1.0",
-		"@prisma/client": "^7.1.0"
+		"@prisma/client": "^7.1.0",
+		"zod": "^4.1.13"
 	}
 }
