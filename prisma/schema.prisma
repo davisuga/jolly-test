@@ -1,0 +1,59 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Employee {
+  id           String   @id
+  name         String
+  pointBalance Int      @default(0)
+
+  events       Event[]
+  grants       RewardGrant[]
+}
+
+model Event {
+  id         String   @id
+  employeeId String
+  type       String
+  timestamp  DateTime
+  metadata   Json
+
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  grants     RewardGrant[]
+
+  @@index([employeeId, type, timestamp])
+  @@index([type, timestamp])
+}
+
+model Rule {
+  id        String   @id @default(cuid())
+  name      String
+  eventType String
+  condition Json
+  points    Int
+  active    Boolean  @default(true)
+
+  grants    RewardGrant[]
+
+  @@index([eventType, active])
+}
+
+model RewardGrant {
+  id         String   @id @default(cuid())
+  employeeId String
+  eventId    String
+  ruleId     String
+  points     Int
+  createdAt  DateTime @default(now())
+
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  rule       Rule     @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, ruleId])
+}
